@@ -1,3 +1,2 @@
 # Auto detect text files and perform LF normalization
 * text=auto
-pkg/horizon-client_bg.wasm filter=lfs diff=lfs merge=lfs -text
