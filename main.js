@@ -450,6 +450,37 @@ async function main() {
         addEventListener("pagehide", () => saveChanges(glue, root));
     }
 
+    // Allow dragging shader packs (.zip / .hshader) directly onto the game window.
+    window.addEventListener("dragover", (e) => {
+        if (e.dataTransfer?.types?.includes("Files")) e.preventDefault();
+    });
+    window.addEventListener("drop", async (e) => {
+        const files = [...(e.dataTransfer?.files ?? [])];
+        if (!files.length) return;
+        e.preventDefault();
+        for (const file of files) {
+            const lower = file.name.toLowerCase();
+            if (!lower.endsWith(".zip") && !lower.endsWith(".hshader")) continue;
+            try {
+                const bytes = new Uint8Array(await file.arrayBuffer());
+                const target = `/shaderpacks/${file.name}`;
+                glue.horizon_install_saved_dir("/shaderpacks");
+                glue.horizon_install_saved_file(target, bytes, file.lastModified || Date.now());
+                if (root) {
+                    await apply(root, "/shaderpacks", "dir");
+                    await apply(root, target, "file", bytes);
+                }
+                console.log(`Horizon: shader pack installed via drag-and-drop: ${target}`);
+                status.textContent = `Shader added: ${file.name}`;
+                setTimeout(() => {
+                    if (status.textContent === `Shader added: ${file.name}`) status.textContent = "";
+                }, 3000);
+            } catch (err) {
+                console.error(`Horizon: failed to add dropped shader ${file.name}:`, err);
+            }
+        }
+    });
+
     status.textContent = "Loading resources…";
     // Let the status paint before the game blocks the page while it loads.
     await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
