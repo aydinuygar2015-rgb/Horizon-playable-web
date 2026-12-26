@@ -7,6 +7,48 @@ import "./audio.js"; // before the game's glue, which keeps the AudioContext it 
 const ROOT = ".local/horizon-client/26.4.1";
 const status = document.getElementById("status");
 
+// Capture file drops at module load so dragging a shader pack onto the page
+// never navigates to or opens the file in the browser tab.
+const horizonDropState = { glue: null, root: null };
+window.addEventListener("dragover", (e) => {
+    if (e.dataTransfer?.types?.includes("Files")) {
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+    }
+}, true);
+window.addEventListener("drop", async (e) => {
+    const files = [...(e.dataTransfer?.files ?? [])];
+    if (!files.length) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const { glue, root } = horizonDropState;
+    if (!glue) {
+        status.textContent = "Game is still loading; drop the shader again once ready.";
+        return;
+    }
+    for (const file of files) {
+        const lower = file.name.toLowerCase();
+        if (!lower.endsWith(".zip") && !lower.endsWith(".hshader")) continue;
+        try {
+            const bytes = new Uint8Array(await file.arrayBuffer());
+            const target = `/shaderpacks/${file.name}`;
+            glue.horizon_install_saved_dir("/shaderpacks");
+            glue.horizon_install_saved_file(target, bytes, file.lastModified || Date.now());
+            if (root) {
+                await apply(root, "/shaderpacks", "dir");
+                await apply(root, target, "file", bytes);
+            }
+            console.log(`Horizon: shader pack installed via drag-and-drop: ${target}`);
+            status.textContent = `Shader added: ${file.name}`;
+            setTimeout(() => {
+                if (status.textContent === `Shader added: ${file.name}`) status.textContent = "";
+            }, 3000);
+        } catch (err) {
+            console.error(`Horizon: failed to add dropped shader ${file.name}:`, err);
+        }
+    }
+}, true);
+
 // Whether this browser can draw the game; says why not on the page.
 async function webgpu() {
     if (!navigator.gpu) {
@@ -449,37 +491,8 @@ async function main() {
         });
         addEventListener("pagehide", () => saveChanges(glue, root));
     }
-
-    // Allow dragging shader packs (.zip / .hshader) directly onto the game window.
-    window.addEventListener("dragover", (e) => {
-        if (e.dataTransfer?.types?.includes("Files")) e.preventDefault();
-    });
-    window.addEventListener("drop", async (e) => {
-        const files = [...(e.dataTransfer?.files ?? [])];
-        if (!files.length) return;
-        e.preventDefault();
-        for (const file of files) {
-            const lower = file.name.toLowerCase();
-            if (!lower.endsWith(".zip") && !lower.endsWith(".hshader")) continue;
-            try {
-                const bytes = new Uint8Array(await file.arrayBuffer());
-                const target = `/shaderpacks/${file.name}`;
-                glue.horizon_install_saved_dir("/shaderpacks");
-                glue.horizon_install_saved_file(target, bytes, file.lastModified || Date.now());
-                if (root) {
-                    await apply(root, "/shaderpacks", "dir");
-                    await apply(root, target, "file", bytes);
-                }
-                console.log(`Horizon: shader pack installed via drag-and-drop: ${target}`);
-                status.textContent = `Shader added: ${file.name}`;
-                setTimeout(() => {
-                    if (status.textContent === `Shader added: ${file.name}`) status.textContent = "";
-                }, 3000);
-            } catch (err) {
-                console.error(`Horizon: failed to add dropped shader ${file.name}:`, err);
-            }
-        }
-    });
+    horizonDropState.glue = glue;
+    horizonDropState.root = root;
 
     status.textContent = "Loading resources…";
     // Let the status paint before the game blocks the page while it loads.

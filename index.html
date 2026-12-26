@@ -29,6 +29,7 @@
 // would pair it with this build's game.
 const files = await fetch("build.json", { cache: "no-store" }).then((r) => r.json()).catch(() => ({}));
 await import(files["main.js"] ? `./main.js?v=${files["main.js"]}` : "./main.js");
+await import("./touch.js").catch(() => {});
 
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("./sw.js").catch(() => {});
